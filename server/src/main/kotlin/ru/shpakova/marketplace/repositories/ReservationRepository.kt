@@ -11,4 +11,6 @@ interface ReservationRepository {
     fun getAllByBuyerId(buyerId: UUID): List<Reservation>
 
     fun getAllBySellerId(sellerId: UUID): List<Reservation>
+
+    fun getByIdForUpdate(id: UUID): Reservation?
 }

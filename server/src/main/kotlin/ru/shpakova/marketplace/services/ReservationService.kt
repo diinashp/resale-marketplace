@@ -1,6 +1,7 @@
 package ru.shpakova.marketplace.services
 
 import org.slf4j.LoggerFactory
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import ru.shpakova.marketplace.domain.listing.markAsSold
@@ -13,6 +14,7 @@ import ru.shpakova.marketplace.exceptions.ListingNotFoundException
 import ru.shpakova.marketplace.exceptions.ReservationNotFoundException
 import ru.shpakova.marketplace.repositories.ListingRepository
 import ru.shpakova.marketplace.repositories.ReservationRepository
+import java.time.Instant
 import java.util.UUID
 
 
@@ -26,9 +28,14 @@ class ReservationService(
     @Transactional
     fun placeReservation(actorUserId: UUID, listingId: UUID): Reservation {
         val listing = listingRepository.getByIdForUpdate(listingId) ?: throw ListingNotFoundException(listingId)
-        val reservation = Reservation(UUID.randomUUID(), listingId, actorUserId, listing.sellerId)
 
-        require(actorUserId != listing.sellerId) {"Seller cannot reserve their own listing" }
+        if (actorUserId == listing.sellerId) {
+            throw AccessDeniedException(
+                "Seller cannot reserve their own listing"
+            )
+        }
+
+        val reservation = Reservation(UUID.randomUUID(), listingId, actorUserId, listing.sellerId)
 
         val updatedListing = listing.reserveListing()
 
@@ -46,13 +53,17 @@ class ReservationService(
 
     @Transactional
     fun cancelReservation(actorUserId: UUID, reservationId: UUID){
-        val reservation = reservationRepository.getById(reservationId) ?: throw ReservationNotFoundException(reservationId)
-        val listing = listingRepository.getById(reservation.listingId) ?: throw ListingNotFoundException(reservation.listingId)
+        val reservation = reservationRepository.getByIdForUpdate(reservationId) ?: throw ReservationNotFoundException(reservationId)
+        val listing = listingRepository.getByIdForUpdate(reservation.listingId) ?: throw ListingNotFoundException(reservation.listingId)
 
-        require(actorUserId == reservation.sellerId || actorUserId == reservation.buyerId) {"You cannot cancel reservation"}
+        if (actorUserId != reservation.sellerId && actorUserId != reservation.buyerId) {
+            throw AccessDeniedException(
+                "You cannot cancel reservation"
+            )
+        }
 
         val updatedListing = listing.releaseReservation()
-        val updatedReservation = reservation.cancelReservation()
+        val updatedReservation = reservation.copy(updatedAt = Instant.now()).cancelReservation()
 
         listingRepository.save(updatedListing)
         reservationRepository.save(updatedReservation)
@@ -66,13 +77,17 @@ class ReservationService(
 
     @Transactional
     fun confirmReceipt(actorUserId: UUID, reservationId: UUID){
-        val reservation = reservationRepository.getById(reservationId) ?: throw ReservationNotFoundException(reservationId)
-        val listing = listingRepository.getById(reservation.listingId) ?: throw ListingNotFoundException(reservation.listingId)
+        val reservation = reservationRepository.getByIdForUpdate(reservationId) ?: throw ReservationNotFoundException(reservationId)
+        val listing = listingRepository.getByIdForUpdate(reservation.listingId) ?: throw ListingNotFoundException(reservation.listingId)
 
-        require(actorUserId == reservation.buyerId) {"You cannot confirm receipt"}
+        if (actorUserId != reservation.buyerId) {
+            throw AccessDeniedException(
+                "You cannot confirm receipt"
+            )
+        }
 
         val updatedListing = listing.markAsSold()
-        val updatedReservation = reservation.completeReservation()
+        val updatedReservation = reservation.copy(updatedAt = Instant.now()).completeReservation()
 
         listingRepository.save(updatedListing)
         reservationRepository.save(updatedReservation)
@@ -84,8 +99,16 @@ class ReservationService(
         )
     }
 
-    fun getReservation(reservationId: UUID): Reservation {
-        return reservationRepository.getById(reservationId) ?: throw ReservationNotFoundException(reservationId)
+    fun getReservation(actorUserId: UUID, reservationId: UUID): Reservation {
+        val reservation = reservationRepository.getById(reservationId) ?: throw ReservationNotFoundException(reservationId)
+
+        if (actorUserId != reservation.sellerId && actorUserId != reservation.buyerId) {
+            throw AccessDeniedException(
+                "You cannot view reservation"
+            )
+        }
+
+        return reservation
     }
 
     fun getBuyerReservations(buyerId: UUID): List<Reservation> {

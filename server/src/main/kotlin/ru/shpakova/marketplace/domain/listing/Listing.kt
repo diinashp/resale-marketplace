@@ -2,8 +2,8 @@ package ru.shpakova.marketplace.domain.listing
 
 import ru.shpakova.marketplace.domain.listing.enums.ListingStatus
 import java.math.BigDecimal
+import java.time.Instant
 import java.util.UUID
-import kotlin.text.compareTo
 
 data class Listing (
     val id: UUID = UUID.randomUUID(),
@@ -12,6 +12,7 @@ data class Listing (
     val description: String,
     val price: BigDecimal,
     val status: ListingStatus = ListingStatus.AVAILABLE,
+    val deletedAt: Instant? = null,
 ){
     init{
         require(title.isNotBlank()){"Title cannot be blank"}

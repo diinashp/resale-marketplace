@@ -21,4 +21,12 @@ class ListingAvailableState(): ListingState {
     override fun markAsSold(listing: Listing): Listing {
         throw InvalidStateTransitionException("Cannot mark listing as sold: it has no active reservation")
     }
+
+    override fun markAsDeleted(listing: Listing): Listing{
+        return listing.copy(status = ListingStatus.DELETED)
+    }
+
+    override fun restoreListing(listing: Listing): Listing{
+        throw InvalidStateTransitionException("Cannot restore listing: it is already available")
+    }
 }

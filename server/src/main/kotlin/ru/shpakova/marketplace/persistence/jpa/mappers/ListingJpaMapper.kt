@@ -10,7 +10,8 @@ fun Listing.toJpaEntity(): ListingJpaEntity =
         title = title,
         description = description,
         price = price,
-        status = status
+        status = status,
+        deletedAt = deletedAt,
     )
 
 fun ListingJpaEntity.toDomain(): Listing =
@@ -20,5 +21,6 @@ fun ListingJpaEntity.toDomain(): Listing =
         title = title,
         description = description,
         price = price,
-        status = status
-    )
+        status = status,
+        deletedAt = deletedAt,
+     )

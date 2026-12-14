@@ -20,4 +20,12 @@ class ListingSoldState(): ListingState {
     override fun markAsSold(listing: Listing): Listing {
         throw InvalidStateTransitionException("Cannot mark listing as sold: it has already been sold")
     }
+
+    override fun markAsDeleted(listing: Listing): Listing{
+        throw InvalidStateTransitionException("Cannot mark listing as deleted: it has already been sold")
+    }
+
+    override fun restoreListing(listing: Listing): Listing{
+        throw InvalidStateTransitionException("Cannot restore listing: it has already been sold")
+    }
 }

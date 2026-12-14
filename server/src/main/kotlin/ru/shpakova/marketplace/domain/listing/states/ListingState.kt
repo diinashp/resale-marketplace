@@ -11,4 +11,8 @@ interface ListingState {
     fun releaseReservation(listing: Listing): Listing
 
     fun markAsSold(listing: Listing): Listing
+
+    fun markAsDeleted(listing: Listing): Listing
+
+    fun restoreListing(listing: Listing): Listing
 }

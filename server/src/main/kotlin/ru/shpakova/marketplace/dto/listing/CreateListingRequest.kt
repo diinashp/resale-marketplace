@@ -7,7 +7,6 @@ import java.math.BigDecimal
 import java.util.UUID
 
 class CreateListingRequest(
-    val sellerId: UUID,
     @field:NotBlank(message = "Title cannot be blank")
     @field:Size(max = 50, message = "Title must be at most 50 characters")
     val title: String,

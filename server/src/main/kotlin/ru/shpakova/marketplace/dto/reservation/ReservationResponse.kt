@@ -1,6 +1,7 @@
 package ru.shpakova.marketplace.dto.reservation
 
 import ru.shpakova.marketplace.domain.reservation.enums.ReservationStatus
+import java.time.Instant
 import java.util.UUID
 
 class ReservationResponse(
@@ -9,4 +10,6 @@ class ReservationResponse(
     val buyerId: UUID,
     val sellerId: UUID,
     val status: ReservationStatus,
+    val createdAt: Instant,
+    val updatedAt: Instant,
 ) {}

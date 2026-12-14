@@ -4,5 +4,4 @@ import java.util.UUID
 
 class CreateReservationRequest(
     val listingId: UUID,
-    val buyerId: UUID,
 )

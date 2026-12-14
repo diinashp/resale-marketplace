@@ -30,4 +30,9 @@ class ReservationRepositoryJpaAdapter(
     override fun getAllBySellerId(sellerId: UUID): List<Reservation> {
         return reservationJpaRepository.getAllBySellerId(sellerId).map{it.toDomain()}
     }
+
+    override fun getByIdForUpdate(id: UUID): Reservation? {
+        val reservationJpaEntity = reservationJpaRepository.findByIdForUpdate(id) ?: return null
+        return reservationJpaEntity.toDomain()
+    }
 }

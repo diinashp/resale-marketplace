@@ -1,6 +1,13 @@
 package ru.shpakova.marketplace.services
 
+import org.springframework.http.HttpStatus
+import org.springframework.security.access.AccessDeniedException
+import org.springframework.web.server.ResponseStatusException
 import ru.shpakova.marketplace.domain.listing.Listing
+import ru.shpakova.marketplace.domain.listing.ListingFilter
+import ru.shpakova.marketplace.domain.listing.markAsDeleted
+import ru.shpakova.marketplace.domain.user.User
+import ru.shpakova.marketplace.repositories.UserRepository
 import ru.shpakova.marketplace.domain.listing.reserveListing
 import ru.shpakova.marketplace.domain.listing.enums.ListingStatus
 import ru.shpakova.marketplace.domain.reservation.Reservation
@@ -36,7 +43,7 @@ class MarketplaceServicesTest {
     fun getListingReportsMissingId() {
         val missingId = UUID.randomUUID()
 
-        assertFailsWith<ListingNotFoundException> { listingService.getListing(missingId) }
+        assertFailsWith<ListingNotFoundException> { listingService.getListing(null, missingId) }
     }
 
     @Test
@@ -58,7 +65,7 @@ class MarketplaceServicesTest {
         val listing = listing(ownerId)
         listings.save(listing)
 
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<AccessDeniedException> {
             listingService.deleteListing(UUID.randomUUID(), listing.id)
         }
         assertEquals(listing, listings.getById(listing.id))
@@ -84,7 +91,7 @@ class MarketplaceServicesTest {
         val listing = listing(UUID.randomUUID())
         listings.save(listing)
 
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<AccessDeniedException> {
             reservationService.placeReservation(listing.sellerId, listing.id)
         }
         assertEquals(ListingStatus.AVAILABLE, listings.getById(listing.id)?.status)
@@ -112,7 +119,7 @@ class MarketplaceServicesTest {
     fun onlyReservationParticipantsCanCancel() {
         val (listing, reservation) = activeReservation()
 
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<AccessDeniedException> {
             reservationService.cancelReservation(UUID.randomUUID(), reservation.id)
         }
 
@@ -134,7 +141,7 @@ class MarketplaceServicesTest {
     fun onlyBuyerCanConfirmReceipt() {
         val (listing, reservation) = activeReservation()
 
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<AccessDeniedException> {
             reservationService.confirmReceipt(reservation.sellerId, reservation.id)
         }
 
@@ -145,7 +152,58 @@ class MarketplaceServicesTest {
     @Test
     fun getReservationReportsMissingId() {
         assertFailsWith<ReservationNotFoundException> {
-            reservationService.getReservation(UUID.randomUUID())
+            reservationService.getReservation(UUID.randomUUID(), UUID.randomUUID())
+        }
+    }
+
+    @Test
+    fun availableListingCanBeViewedWithoutAuthentication() {
+        val listing = listing(UUID.randomUUID())
+        listings.save(listing)
+
+        assertEquals(listing, listingService.getListing(null, listing.id))
+    }
+
+    @Test
+    fun reservedListingRequiresAuthenticationAndCanOnlyBeViewedBySeller() {
+        val listing = listing(UUID.randomUUID()).reserveListing()
+        listings.save(listing)
+
+        val exception = assertFailsWith<ResponseStatusException> {
+            listingService.getListing(null, listing.id)
+        }
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.statusCode)
+        assertFailsWith<AccessDeniedException> {
+            listingService.getListing(UUID.randomUUID(), listing.id)
+        }
+        assertEquals(listing, listingService.getListing(listing.sellerId, listing.id))
+    }
+
+    @Test
+    fun anotherSellerCannotUpdateOrRestoreListing() {
+        val listing = listing(UUID.randomUUID())
+        listings.save(listing)
+        val outsider = UUID.randomUUID()
+
+        assertFailsWith<AccessDeniedException> {
+            listingService.updateListing(outsider, listing.id, title = "Changed")
+        }
+        val deleted = listing.markAsDeleted()
+        listings.save(deleted)
+        assertFailsWith<AccessDeniedException> {
+            listingService.restoreListing(outsider, listing.id)
+        }
+        assertEquals(deleted, listings.getById(listing.id))
+    }
+
+    @Test
+    fun reservationCanOnlyBeReadByItsParticipants() {
+        val (_, reservation) = activeReservation()
+
+        assertEquals(reservation, reservationService.getReservation(reservation.sellerId, reservation.id))
+        assertEquals(reservation, reservationService.getReservation(reservation.buyerId, reservation.id))
+        assertFailsWith<AccessDeniedException> {
+            reservationService.getReservation(UUID.randomUUID(), reservation.id)
         }
     }
 
@@ -171,7 +229,8 @@ class MarketplaceServicesTest {
         override fun getByIdForUpdate(id: UUID): Listing? = data[id]
         override fun getAllBySellerIdAndStatus(sellerId: UUID, status: ListingStatus) =
             data.values.filter { it.sellerId == sellerId && it.status == status }
-        override fun deleteById(listingId: UUID) { data.remove(listingId) }
+        override fun filterAvailableListings(listingFilter: ListingFilter, pageSize: Int, pageNumber: Int): List<Listing> =
+            error("Filtering is covered by API integration tests")
     }
 
     private class FakeReservationRepository : ReservationRepository {
@@ -179,8 +238,63 @@ class MarketplaceServicesTest {
 
         override fun save(reservation: Reservation) { data[reservation.id] = reservation }
         override fun getById(reservationId: UUID): Reservation? = data[reservationId]
+        override fun getByIdForUpdate(id: UUID): Reservation? = data[id]
         override fun getAllByBuyerId(buyerId: UUID) = data.values.filter { it.buyerId == buyerId }
         override fun getAllBySellerId(sellerId: UUID) = data.values.filter { it.sellerId == sellerId }
         fun all(): List<Reservation> = data.values.toList()
+    }
+}
+
+class UserServiceTest {
+    @Test
+    fun existingSubjectKeepsItsLocalProfileWithoutAnotherInsert() {
+        val repository = FakeUserRepository()
+        val existing = User(UUID.randomUUID(), "existing-subject")
+        repository.users[existing.keycloakSubject] = existing
+
+        assertEquals(existing, UserService(repository).getOrCreateByKeycloakSubject(existing.keycloakSubject))
+        assertEquals(0, repository.insertAttempts)
+    }
+
+    @Test
+    fun firstRequestCreatesProfileAndSubsequentRequestsReuseIt() {
+        val repository = FakeUserRepository()
+        val service = UserService(repository)
+
+        val first = service.getOrCreateByKeycloakSubject("new-subject")
+        val second = service.getOrCreateByKeycloakSubject("new-subject")
+        val other = service.getOrCreateByKeycloakSubject("other-subject")
+
+        assertEquals("new-subject", first.keycloakSubject)
+        assertEquals(first, second)
+        assertTrue(first.id != other.id)
+        assertEquals(2, repository.insertAttempts)
+    }
+
+    @Test
+    fun concurrentInsertWinnerIsReturnedInsteadOfUnusedCandidateId() {
+        val winner = User(UUID.randomUUID(), "shared-subject")
+        val repository = object : UserRepository {
+            private var inserted = false
+            override fun getByKeycloakSubject(keycloakSubject: String) = if (inserted) winner else null
+            override fun createIfAbsent(id: UUID, keycloakSubject: String): Int {
+                inserted = true
+                return 0 // Another request inserted this subject before our insert.
+            }
+        }
+
+        assertEquals(winner, UserService(repository).getOrCreateByKeycloakSubject(winner.keycloakSubject))
+    }
+
+    private class FakeUserRepository : UserRepository {
+        val users = mutableMapOf<String, User>()
+        var insertAttempts = 0
+        override fun getByKeycloakSubject(keycloakSubject: String) = users[keycloakSubject]
+        override fun createIfAbsent(id: UUID, keycloakSubject: String): Int {
+            insertAttempts++
+            if (users.containsKey(keycloakSubject)) return 0
+            users[keycloakSubject] = User(id, keycloakSubject)
+            return 1
+        }
     }
 }

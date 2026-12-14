@@ -9,4 +9,6 @@ fun Reservation.toResponse() = ReservationResponse(
     buyerId = buyerId,
     sellerId = sellerId,
     status = status,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
 )

@@ -4,4 +4,5 @@ enum class ListingStatus {
     AVAILABLE,
     RESERVED,
     SOLD,
+    DELETED,
 }

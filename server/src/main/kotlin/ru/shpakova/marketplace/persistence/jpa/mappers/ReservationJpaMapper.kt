@@ -10,7 +10,9 @@ fun Reservation.toJpaEntity(): ReservationJpaEntity =
         listingId = listingId,
         buyerId = buyerId,
         sellerId = sellerId,
-        status = status
+        status = status,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
     )
 
 
@@ -20,5 +22,7 @@ fun ReservationJpaEntity.toDomain(): Reservation =
         listingId = listingId,
         buyerId = buyerId,
         sellerId = sellerId,
-        status = status
+        status = status,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
     )
