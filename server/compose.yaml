@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: marketplace
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "127.0.0.1:5435:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5435}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,18 +18,164 @@ services:
       retries: 10
       start_period: 10s
 
-  app:
-    build: .
+  db-init:
+    image: postgres:17.11
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/marketplace
-      SPRING_DATASOURCE_USERNAME: marketplace
+      POSTGRES_USER: marketplace
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./docker/postgres/create-databases.sh:/create-databases.sh:ro
+    command: ["sh", "/create-databases.sh"]
+    restart: "no"
+
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      USER_DB_URL: jdbc:postgresql://postgres:5432/marketplace_users
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${USER_GRPC_HOST_PORT:-9091}:9091"
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app/probe", "HealthProbe", "tcp://localhost:9091"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    stop_grace_period: 60s
+
+  listing-service:
+    build:
+      context: .
+      dockerfile: listing-service/Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      user-service:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/marketplace_listings
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      USER_SERVICE_HOST: user-service
+      JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/resale-marketplace/protocol/openid-connect/certs
     ports:
-      - "8080:8080"
+      - "${LISTING_HTTP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app/probe", "HealthProbe", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    stop_grace_period: 90s
+
+  reservation-service:
+    build:
+      context: .
+      dockerfile: reservation-service/Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      user-service:
+        condition: service_healthy
+      listing-service:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/marketplace_reservations
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      USER_SERVICE_HOST: user-service
+      LISTING_SERVICE_HOST: listing-service
+      JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/resale-marketplace/protocol/openid-connect/certs
+    ports:
+      - "${RESERVATION_HTTP_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app/probe", "HealthProbe", "http://localhost:8082/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    stop_grace_period: 120s
+
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:19093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9093,CONTROLLER://:19093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:${KAFKA_PORT:-9093}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-9093}:9093"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "kafka:19092"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    stop_grace_period: 30s
+
+  kafka-init:
+    image: apache/kafka:4.1.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:19092", "--create", "--if-not-exists", "--topic", "reservation-events", "--partitions", "3", "--replication-factor", "1"]
+    restart: "no"
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      user-service:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/marketplace_notifications
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      USER_SERVICE_HOST: user-service
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/resale-marketplace/protocol/openid-connect/certs
+    ports:
+      - "${NOTIFICATION_HTTP_PORT:-8083}:8083"
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app/probe", "HealthProbe", "http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    stop_grace_period: 75s
 
   keycloak-db:
     image: postgres:17.11
@@ -48,7 +194,7 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    command: [ "start-dev" ]
+    command: [ "start-dev", "--import-realm" ]
     depends_on:
       keycloak-db:
         condition: service_healthy
@@ -59,10 +205,28 @@ services:
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD in .env}
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
-      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}
+      KC_HEALTH_ENABLED: "true"
+      MARKETPLACE_LISTING_URL: http://localhost:${LISTING_HTTP_PORT:-8080}
+      MARKETPLACE_RESERVATION_URL: http://localhost:${RESERVATION_HTTP_PORT:-8082}
+      MARKETPLACE_NOTIFICATION_URL: http://localhost:${NOTIFICATION_HTTP_PORT:-8083}
     ports:
-      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:${KEYCLOAK_HTTP_PORT:-8081}:8080"
+    volumes:
+      - ./docker/keycloak/resale-marketplace-realm.json:/opt/keycloak/data/import/resale-marketplace-realm.json:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - 'exec 3<>/dev/tcp/127.0.0.1/9000; printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3; read -r status <&3; [[ "$$status" == *"200 OK"* ]]'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    stop_grace_period: 45s
 
 volumes:
   postgres_data:
   keycloak_postgres_data:
+  kafka_data:

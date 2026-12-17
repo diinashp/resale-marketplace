@@ -1,5 +1,8 @@
 .git
 .gradle
-build
+**/.gradle
+**/build
+.kotlin
 .idea
 .env
+**/.env

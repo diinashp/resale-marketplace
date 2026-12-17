@@ -1,71 +1,63 @@
+import org.gradle.api.tasks.PathSensitivity
+import java.time.Duration
+
 plugins {
-	kotlin("jvm") version "2.3.21"
-	kotlin("plugin.spring") version "2.3.21"
-	id("org.springframework.boot") version "4.1.2"
-	id("io.spring.dependency-management") version "1.1.7"
-	kotlin("plugin.jpa") version "2.3.21"
+    kotlin("jvm") version "2.3.21"
+    kotlin("plugin.spring") version "2.3.21" apply false
+    kotlin("plugin.jpa") version "2.3.21" apply false
+    id("org.springframework.boot") version "4.1.2" apply false
+    id("io.spring.dependency-management") version "1.1.7" apply false
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
 }
 
-group = "ru.shpakova"
-version = "0.0.1-SNAPSHOT"
-
-java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(21)
-	}
+allprojects {
+    group = "ru.shpakova"
+    version = "0.0.1-SNAPSHOT"
 }
 
-repositories {
-	mavenCentral()
-}
+repositories { mavenCentral() }
+kotlin { jvmToolchain(21) }
 
 dependencies {
-	implementation("org.springframework.boot:spring-boot-starter-webmvc")
-	implementation("org.jetbrains.kotlin:kotlin-reflect")
-	implementation("tools.jackson.module:jackson-module-kotlin")
-	testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
-	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-	testImplementation("org.testcontainers:testcontainers-junit-jupiter:2.0.5")
-	testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
-
-	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-	runtimeOnly("org.postgresql:postgresql")
-	implementation("org.springframework.boot:spring-boot-starter-liquibase")
-	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
-	implementation("org.springframework.boot:spring-boot-starter-validation")
-	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    testImplementation(project(":contracts"))
+    testImplementation("io.grpc:grpc-netty-shaded")
+    testImplementation(platform("org.springframework.boot:spring-boot-dependencies:4.1.2"))
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+    testImplementation("org.springframework.security:spring-security-oauth2-jose")
+    testImplementation("tools.jackson.module:jackson-module-kotlin")
+    testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
+    testImplementation("org.testcontainers:testcontainers-kafka:2.0.5")
+    testImplementation("org.apache.kafka:kafka-clients")
+    testRuntimeOnly("org.postgresql:postgresql")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-kotlin {
-	compilerOptions {
-		freeCompilerArgs.addAll("-Xjsr305=strict", "-Xannotation-default-target=param-property")
-	}
-}
+tasks.withType<Test> { useJUnitPlatform() }
 
-tasks.withType<Test> {
-	useJUnitPlatform()
-}
-
-val integrationTest by sourceSets.creating {
-	compileClasspath += sourceSets.main.get().output
-	runtimeClasspath += sourceSets.main.get().output
-}
-
-configurations[integrationTest.implementationConfigurationName]
-	.extendsFrom(configurations.testImplementation.get())
-configurations[integrationTest.runtimeOnlyConfigurationName]
-	.extendsFrom(configurations.testRuntimeOnly.get())
+val integrationTest =
+    sourceSets.create("integrationTest") {
+        compileClasspath += sourceSets.main.get().output
+        runtimeClasspath += sourceSets.main.get().output
+    }
+configurations[integrationTest.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
+configurations[integrationTest.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
 
 tasks.register<Test>("integrationTest") {
-	description = "Runs integration tests against a temporary PostgreSQL database."
-	group = "verification"
-	testClassesDirs = integrationTest.output.classesDirs
-	classpath = integrationTest.runtimeClasspath
-	shouldRunAfter(tasks.test)
-	useJUnitPlatform()
+    description = "Runs REST, gRPC, and Kafka scenarios against four JVM services and isolated infrastructure."
+    group = "verification"
+    testClassesDirs = integrationTest.output.classesDirs
+    classpath = integrationTest.runtimeClasspath
+    shouldRunAfter(tasks.test)
+    useJUnitPlatform()
+    timeout.set(Duration.ofMinutes(5))
+    for (module in listOf("user-service", "listing-service", "reservation-service", "notification-service")) {
+        dependsOn(":" + module + ":bootJar")
+        val serviceJar = project(":" + module).layout.buildDirectory.file("libs/app.jar")
+        inputs.file(serviceJar).withPropertyName(module + "Jar").withPathSensitivity(PathSensitivity.NONE)
+        systemProperty(
+            "services." + module + ".jar",
+            serviceJar.get().asFile.absolutePath,
+        )
+    }
 }
-
-tasks.named("check") {
-	dependsOn("integrationTest")
-}
+tasks.named("check") { dependsOn("integrationTest") }

@@ -1,0 +1,54 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-reservation-table
+      author: dshpakova
+      changes:
+        - createTable:
+            tableName: reservation
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: listing_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: buyer_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: seller_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+
+        - sql:
+            sql: "ALTER TABLE reservation ADD CONSTRAINT chk_reservation_status CHECK (status IN ('ACTIVE', 'CANCELLED', 'COMPLETED'))"
+
+        - sql:
+            sql: "ALTER TABLE reservation ADD CONSTRAINT chk_reservation_buyer_not_seller CHECK (buyer_id <> seller_id)"
+
+        - createIndex:
+            tableName: reservation
+            indexName: idx_reservation_buyer_id
+            columns:
+              - column:
+                  name: buyer_id
+
+        - createIndex:
+            tableName: reservation
+            indexName: idx_reservation_seller_id
+            columns:
+              - column:
+                  name: seller_id

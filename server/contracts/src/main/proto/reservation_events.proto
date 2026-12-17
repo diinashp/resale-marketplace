@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package marketplace.events.v1;
+
+option java_package = "ru.shpakova.marketplace.contracts.events.v1";
+option java_multiple_files = true;
+
+message ReservationEvent {
+  string event_id = 1;
+  string reservation_id = 2;
+  string listing_id = 3;
+  string buyer_id = 4;
+  string seller_id = 5;
+  ReservationEventType type = 6;
+  string occurred_at = 7;
+  int64 sequence = 8;
+  int32 schema_version = 9;
+}
+
+enum ReservationEventType {
+  RESERVATION_EVENT_TYPE_UNSPECIFIED = 0;
+  RESERVATION_CREATED = 1;
+  RESERVATION_CANCELLED = 2;
+  RESERVATION_COMPLETED = 3;
+}
