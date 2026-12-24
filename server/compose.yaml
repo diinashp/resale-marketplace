@@ -64,7 +64,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/marketplace_listings
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       USER_SERVICE_HOST: user-service
-      JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
+      JWT_ISSUER_URI: http://${MARKETPLACE_HOST:-localhost}:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/resale-marketplace/protocol/openid-connect/certs
     ports:
       - "${LISTING_HTTP_PORT:-8080}:8080"
@@ -95,7 +95,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       USER_SERVICE_HOST: user-service
       LISTING_SERVICE_HOST: listing-service
-      JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
+      JWT_ISSUER_URI: http://${MARKETPLACE_HOST:-localhost}:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/resale-marketplace/protocol/openid-connect/certs
     ports:
       - "${RESERVATION_HTTP_PORT:-8082}:8082"
@@ -165,7 +165,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       USER_SERVICE_HOST: user-service
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
-      JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
+      JWT_ISSUER_URI: http://${MARKETPLACE_HOST:-localhost}:${KEYCLOAK_HTTP_PORT:-8081}/realms/resale-marketplace
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/resale-marketplace/protocol/openid-connect/certs
     ports:
       - "${NOTIFICATION_HTTP_PORT:-8083}:8083"
@@ -205,13 +205,13 @@ services:
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD in .env}
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
-      KC_HOSTNAME: http://localhost:${KEYCLOAK_HTTP_PORT:-8081}
+      KC_HOSTNAME: http://${MARKETPLACE_HOST:-localhost}:${KEYCLOAK_HTTP_PORT:-8081}
       KC_HEALTH_ENABLED: "true"
       MARKETPLACE_LISTING_URL: http://localhost:${LISTING_HTTP_PORT:-8080}
       MARKETPLACE_RESERVATION_URL: http://localhost:${RESERVATION_HTTP_PORT:-8082}
       MARKETPLACE_NOTIFICATION_URL: http://localhost:${NOTIFICATION_HTTP_PORT:-8083}
     ports:
-      - "127.0.0.1:${KEYCLOAK_HTTP_PORT:-8081}:8080"
+      - "${MARKETPLACE_HOST:-127.0.0.1}:${KEYCLOAK_HTTP_PORT:-8081}:8080"
     volumes:
       - ./docker/keycloak/resale-marketplace-realm.json:/opt/keycloak/data/import/resale-marketplace-realm.json:ro
     healthcheck:

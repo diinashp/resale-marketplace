@@ -14,6 +14,31 @@
       "fullScopeAllowed": false
     },
     {
+      "clientId": "resale-marketplace-mobile",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["ru.shpakova.marketplace:/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["profile", "email", "basic"],
+      "protocolMappers": [
+        {
+          "name": "marketplace-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "resale-marketplace-api",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    },
+    {
       "clientId": "resale-marketplace-swagger",
       "name": "Marketplace Swagger",
       "enabled": true,
