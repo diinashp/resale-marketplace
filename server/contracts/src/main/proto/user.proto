@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package marketplace.user.v1;
+
+option java_package = "ru.shpakova.marketplace.contracts.user.v1";
+option java_multiple_files = true;
+
+service UserService {
+  rpc GetOrCreateUser(GetOrCreateUserRequest) returns (UserResponse);
+}
+
+message GetOrCreateUserRequest {
+  string keycloak_subject = 1;
+}
+
+message UserResponse {
+  string id = 1;
+}

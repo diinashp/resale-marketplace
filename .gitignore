@@ -41,3 +41,6 @@ out/
 
 .DS_Store
 .env
+local.properties
+xcuserdata/
+*.xcodeproj/project.xcworkspace/

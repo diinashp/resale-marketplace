@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package marketplace.listing.v1;
+
+option java_package = "ru.shpakova.marketplace.contracts.listing.v1";
+option java_multiple_files = true;
+
+service ListingService {
+  rpc GetListing(GetListingRequest) returns (ListingSnapshot);
+
+  rpc ReserveListing(ReserveListingRequest) returns (ListingSnapshot);
+
+  rpc ReleaseListing(ReleaseListingRequest) returns (ListingSnapshot);
+
+  rpc MarkListingSold(MarkListingSoldRequest) returns (ListingSnapshot);
+}
+
+message GetListingRequest {
+  string listing_id = 1;
+}
+
+message ReserveListingRequest {
+  string listing_id = 1;
+  string reservation_id = 2;
+  string buyer_id = 3;
+}
+
+message ReleaseListingRequest {
+  string listing_id = 1;
+  string reservation_id = 2;
+}
+
+message MarkListingSoldRequest {
+  string listing_id = 1;
+  string reservation_id = 2;
+}
+
+message ListingSnapshot {
+  string id = 1;
+  string seller_id = 2;
+  ListingStatus status = 3;
+  optional string reservation_id = 4;
+}
+
+enum ListingStatus {
+  LISTING_STATUS_UNSPECIFIED = 0;
+  LISTING_STATUS_AVAILABLE = 1;
+  LISTING_STATUS_RESERVED = 2;
+  LISTING_STATUS_SOLD = 3;
+  LISTING_STATUS_DELETED = 4;
+}

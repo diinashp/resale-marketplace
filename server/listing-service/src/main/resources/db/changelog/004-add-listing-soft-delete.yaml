@@ -1,0 +1,24 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-add-listing-soft-delete
+      author: dshpakova
+      changes:
+        - addColumn:
+            tableName: listing
+            columns:
+              - column:
+                  name: deleted_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: true
+
+        - sql:
+            sql: >
+              ALTER TABLE listing
+              DROP CONSTRAINT chk_listing_status
+
+        - sql:
+            sql: >
+              ALTER TABLE listing
+              ADD CONSTRAINT chk_listing_status
+              CHECK (status IN ('AVAILABLE', 'RESERVED', 'SOLD', 'DELETED'))
